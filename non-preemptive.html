@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Non-Preemptive Scheduling</title>
+  <link rel="stylesheet" href="./css/main.css">
+  <script src="https://kit.fontawesome.com/d0da9901b9.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <button class="btn-back" onclick="location.href='cpu-scheduling.html'" title="Back">
+      <i class="fa-solid fa-right-from-bracket"></i>
+    </button>
+    <h1>Non-Preemptive Scheduling</h1>
+    <div style="width:34px;flex-shrink:0;"></div>
+  </div>
+
+  <div class="layout">
+
+    <!-- ── Sidebar ── -->
+    <aside class="sidebar">
+      <h2>Settings</h2>
+
+      <!-- Algorithm select -->
+      <div class="form-group">
+        <label for="algorithm">Algorithm</label>
+        <select id="algorithm">
+          <option value="fcfs">First Come First Serve (FCFS)</option>
+          <option value="sjf-nonpreemptive">Shortest Job First (SJF)</option>
+          <option value="priority-nonpreemptive">Priority (Non-Preemptive)</option>
+        </select>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Add / Remove process -->
+      <div class="btn-group">
+        <button class="btn-secondary" id="btn-add" title="Add process">
+          <i class="fa-solid fa-plus"></i> Add
+        </button>
+        <button class="btn-secondary" id="btn-remove" title="Remove last process">
+          <i class="fa-solid fa-minus"></i> Remove
+        </button>
+      </div>
+
+      <!-- Process table -->
+      <div class="process-table-wrapper">
+        <table id="process-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Arrival</th>
+              <th>Burst</th>
+              <th class="priority-col">Priority</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <button class="btn-primary" id="btn-solve">
+        <i class="fa-solid fa-play"></i>&nbsp; Solve
+      </button>
+    </aside>
+
+    <!-- ── Output Panel ── -->
+    <main class="panel">
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="gantt-panel">
+          <i class="fa-solid fa-chart-gantt"></i>&nbsp; Gantt Chart
+        </button>
+        <button class="tab-btn" data-tab="results-panel">
+          <i class="fa-solid fa-table"></i>&nbsp; Results
+        </button>
+      </div>
+
+      <!-- Gantt tab -->
+      <div class="tab-panel active" id="gantt-panel">
+        <div id="gantt-output">
+          <div class="empty-state">
+            <i class="fa-solid fa-chart-gantt"></i>
+            <p>Run the solver to see the Gantt chart</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results tab -->
+      <div class="tab-panel" id="results-panel">
+        <div id="results-output">
+          <div class="empty-state">
+            <i class="fa-solid fa-table"></i>
+            <p>Run the solver to see results</p>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script type="module">
+    import { fcfs, sjfNonPreemptive, priorityNonPreemptive } from './non-preemptive.js';
+    import {
+      addProcessRow, renumberRows, getFormData,
+      togglePriorityCols, renderGanttChart, renderResultsTable, initTabs
+    } from './js/scheduler-ui.js';
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+    initTabs();
+
+    // Seed with 3 default processes
+    for (let i = 0; i < 3; i++) addProcessRow(false);
+
+    // ── Algorithm change ──────────────────────────────────────────────────────
+    const algoSelect = document.getElementById('algorithm');
+
+    algoSelect.addEventListener('change', () => {
+      const val = algoSelect.value;
+      const isPriority = val === 'priority-nonpreemptive';
+      togglePriorityCols(isPriority);
+
+      document.querySelectorAll('input[name="priority[]"]').forEach(inp => {
+        inp.required = isPriority;
+      });
+    });
+
+    // ── Add / Remove ──────────────────────────────────────────────────────────
+    document.getElementById('btn-add').addEventListener('click', () => {
+      const isPriority = algoSelect.value === 'priority-nonpreemptive';
+      addProcessRow(isPriority);
+    });
+
+    document.getElementById('btn-remove').addEventListener('click', () => {
+      const tbody = document.querySelector('#process-table tbody');
+      if (tbody.rows.length > 1) tbody.deleteRow(-1);
+    });
+
+    // ── Solve ─────────────────────────────────────────────────────────────────
+    document.getElementById('btn-solve').addEventListener('click', () => {
+      const { arrivals, bursts, priorities } = getFormData();
+
+      if (!arrivals.length) return;
+
+      const algo = algoSelect.value;
+      const isPriority = algo === 'priority-nonpreemptive';
+
+      let result;
+      try {
+        switch (algo) {
+          case 'fcfs':                  result = fcfs(arrivals, bursts); break;
+          case 'sjf-nonpreemptive':     result = sjfNonPreemptive(arrivals, bursts); break;
+          case 'priority-nonpreemptive': result = priorityNonPreemptive(arrivals, bursts, priorities); break;
+          default: return;
+        }
+      } catch (err) {
+        console.error(err);
+        return;
+      }
+
+      renderGanttChart(result.gantt);
+      renderResultsTable(result.processes, isPriority);
+
+      // Switch to gantt tab
+      document.querySelector('[data-tab="gantt-panel"]').click();
+    });
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Virtual Memory Management</title>
+  <link rel="stylesheet" href="./css/main.css">
+  <script src="https://kit.fontawesome.com/d0da9901b9.js" crossorigin="anonymous"></script>
+  <style>
+    /* ── VM-specific overrides ── */
+    .vm-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      height: calc(100vh - 62px);
+    }
+
+    .vm-sidebar {
+      width: 240px;
+      min-width: 240px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .vm-main {
+      flex: 1;
+      padding: 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .vm-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr 0.85fr;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .vm-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .card-head h2 { margin-bottom: 0; }
+
+    .badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      background: var(--accent-glow);
+      color: var(--accent);
+      border: 1px solid rgba(56,189,248,0.2);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    @media (max-width: 1040px) {
+      .vm-layout { flex-direction: column; height: auto; overflow: visible; }
+      .vm-sidebar { width: 100%; min-width: unset; border-right: none; border-bottom: 1px solid var(--border); }
+      .vm-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .vm-sidebar { padding: 16px; }
+      .vm-main { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <button class="btn-back" onclick="location.href='index.html'" title="Back">
+      <i class="fa-solid fa-right-from-bracket"></i>
+    </button>
+    <h1>Virtual Memory Management</h1>
+    <div style="width:34px;flex-shrink:0;"></div>
+  </div>
+
+  <div class="vm-layout">
+
+    <!-- ── Sidebar / Inputs ── -->
+    <aside class="vm-sidebar">
+
+      <div>
+        <h2>File</h2>
+        <div class="form-group" style="margin-bottom:8px;">
+          <label for="file_size">File Size</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="file_size" placeholder="e.g. 256" style="flex:1;">
+            <select id="file_unit" style="width:auto;min-width:60px;">
+              <option value="MB">MB</option>
+              <option value="GB">GB</option>
+              <option value="KB">KB</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn-secondary" style="width:100%;gap:6px;" onclick="addFile()">
+          <i class="fa-solid fa-file-circle-plus"></i> Add File
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div>
+        <h2>Memory</h2>
+        <div class="form-group" style="margin-bottom:8px;">
+          <label for="memory_size">Memory Size</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="memory_size" placeholder="e.g. 1024" style="flex:1;">
+            <select id="memory_unit" style="width:auto;min-width:60px;">
+              <option value="MB">MB</option>
+              <option value="GB">GB</option>
+              <option value="KB">KB</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:8px;">
+          <label for="partition_number">Partitions</label>
+          <input type="number" id="partition_number" placeholder="e.g. 4" min="1">
+        </div>
+        <button class="btn-secondary" style="width:100%;gap:6px;" onclick="generatePartitions()">
+          <i class="fa-solid fa-table-cells"></i> Generate Partitions
+        </button>
+      </div>
+
+    </aside>
+
+    <!-- ── Main output ── -->
+    <main class="vm-main">
+      <div class="vm-grid">
+
+        <!-- File Table -->
+        <div class="vm-card">
+          <div class="card-head">
+            <h2>Files</h2>
+            <span class="badge" id="file-count">0 files</span>
+          </div>
+          <div class="table-wrap" style="flex:1;">
+            <table class="vm-table" id="file-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Size</th>
+                  <th>Unit</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="file-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Memory Partitions -->
+        <div class="vm-card">
+          <div class="card-head">
+            <h2>Partitions</h2>
+            <button class="btn-icon" onclick="organizeMemory()" title="Best-fit allocate">
+              <i class="fa-solid fa-sitemap"></i>
+            </button>
+          </div>
+          <div class="table-wrap" style="flex:1;">
+            <table class="vm-table" id="memory-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Size</th>
+                  <th>Unit</th>
+                  <th>File ID</th>
+                  <th>File Size</th>
+                  <th>Unit</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="memory-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Memory Status -->
+        <div class="vm-card">
+          <div class="card-head">
+            <h2>Status</h2>
+          </div>
+
+          <div class="stat-item">
+            <span class="stat-label">Total</span>
+            <span class="stat-value" id="total-memory">– MB</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Used</span>
+            <span class="stat-value" id="used-memory">– MB</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Free</span>
+            <span class="stat-value" id="free-memory">– MB</span>
+          </div>
+
+          <div class="memory-bar" style="margin-top:16px;">
+            <div class="used-seg" id="used-bar" style="width:0%;"></div>
+            <div class="free-seg" id="free-bar" style="width:100%;"></div>
+          </div>
+
+          <p style="font-size:0.68rem;color:var(--text-muted);margin-top:10px;line-height:1.5;">
+            Click <i class="fa-solid fa-sitemap"></i> to run best-fit allocation.
+          </p>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let fileId = 1;
+    const fileList = [];
+
+    const toMB = (val, unit) => {
+      const v = parseFloat(val);
+      if (isNaN(v)) return 0;
+      if (unit === 'GB') return v * 1024;
+      if (unit === 'KB') return v / 1024;
+      return v;
+    };
+
+    const fromMB = (mb, unit) => {
+      if (unit === 'GB') return (mb / 1024).toFixed(3);
+      if (unit === 'KB') return (mb * 1024).toFixed(2);
+      return mb.toFixed(2);
+    };
+
+    // ── Add File ──────────────────────────────────────────────────────────────
+    function addFile() {
+      const raw = document.getElementById('file_size').value;
+      const unit = document.getElementById('file_unit').value;
+      const sizeMB = toMB(raw, unit);
+
+      if (!sizeMB || sizeMB <= 0) return alert('Enter a valid file size.');
+
+      fileList.push({ id: fileId, size: sizeMB, unit });
+
+      const tbody = document.getElementById('file-tbody');
+      const row = document.createElement('tr');
+      row.id = `file-row-${fileId}`;
+      row.innerHTML = `
+        <td>${fileId}</td>
+        <td>${parseFloat(raw).toFixed(2)}</td>
+        <td>${unit}</td>
+        <td>
+          <button class="btn-icon danger" onclick="removeFile(${fileId})" title="Remove">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>`;
+      tbody.appendChild(row);
+
+      document.getElementById('file-count').textContent = `${fileList.length} file${fileList.length !== 1 ? 's' : ''}`;
+      document.getElementById('file_size').value = '';
+      fileId++;
+    }
+
+    // ── Remove File ───────────────────────────────────────────────────────────
+    function removeFile(id) {
+      const idx = fileList.findIndex(f => f.id === id);
+      if (idx !== -1) fileList.splice(idx, 1);
+      const row = document.getElementById(`file-row-${id}`);
+      if (row) row.remove();
+      document.getElementById('file-count').textContent = `${fileList.length} file${fileList.length !== 1 ? 's' : ''}`;
+    }
+
+    // ── Generate Partitions ───────────────────────────────────────────────────
+    function generatePartitions() {
+      const raw = document.getElementById('memory_size').value;
+      const unit = document.getElementById('memory_unit').value;
+      const memMB = toMB(raw, unit);
+      const count = parseInt(document.getElementById('partition_number').value);
+
+      if (!memMB || memMB <= 0 || !count || count <= 0) {
+        return alert('Enter valid memory size and partition count.');
+      }
+
+      const tbody = document.getElementById('memory-tbody');
+      tbody.innerHTML = '';
+
+      for (let i = 0; i < count; i++) {
+        const row = document.createElement('tr');
+        row.id = `part-row-${i}`;
+        row.innerHTML = `
+          <td>${i + 1}</td>
+          <td><input type="number" class="part-size" data-index="${i}" placeholder="size"></td>
+          <td>
+            <select class="part-unit" data-index="${i}">
+              <option value="MB">MB</option>
+              <option value="GB">GB</option>
+              <option value="KB">KB</option>
+            </select>
+          </td>
+          <td class="col-fileid">–</td>
+          <td class="col-filesize">–</td>
+          <td class="col-fileunit">–</td>
+          <td class="col-action">–</td>`;
+        tbody.appendChild(row);
+      }
+
+      // Update status total
+      document.getElementById('total-memory').textContent = `${parseFloat(raw).toFixed(2)} ${unit}`;
+    }
+
+    // ── Organise Memory (Best-Fit) ────────────────────────────────────────────
+    function organizeMemory() {
+      const raw = document.getElementById('memory_size').value;
+      const unit = document.getElementById('memory_unit').value;
+      const memMB = toMB(raw, unit);
+
+      if (!memMB || memMB <= 0) return alert('Set memory size first.');
+
+      const sizeInputs = document.querySelectorAll('.part-size');
+      const unitSelects = document.querySelectorAll('.part-unit');
+
+      if (!sizeInputs.length) return alert('Generate partitions first.');
+
+      let totalPartMB = 0;
+      const partitions = [];
+
+      for (let i = 0; i < sizeInputs.length; i++) {
+        const pMB = toMB(sizeInputs[i].value, unitSelects[i].value);
+        if (!pMB || pMB <= 0) return alert(`Partition ${i + 1} must have a valid size.`);
+        totalPartMB += pMB;
+        partitions.push({ index: i, sizeMB: pMB, unit: unitSelects[i].value, fileId: null, fileMB: null });
+      }
+
+      if (Math.abs(totalPartMB - memMB) > 0.01) {
+        return alert(`Partition total (${totalPartMB.toFixed(2)} MB) must equal memory size (${memMB.toFixed(2)} MB).`);
+      }
+
+      const failed = [];
+
+      // Best-fit allocation
+      [...fileList].sort((a, b) => b.size - a.size).forEach(file => {
+        let bestIdx = -1;
+        let bestFit = Infinity;
+        partitions.forEach((p, i) => {
+          if (!p.fileId && p.sizeMB >= file.size && p.sizeMB < bestFit) {
+            bestIdx = i;
+            bestFit = p.sizeMB;
+          }
+        });
+        if (bestIdx !== -1) {
+          partitions[bestIdx].fileId = file.id;
+          partitions[bestIdx].fileMB = file.size;
+        } else {
+          failed.push(file);
+        }
+      });
+
+      if (failed.length) {
+        const names = failed.map(f => `File ${f.id} (${f.size.toFixed(2)} MB)`).join(', ');
+        alert(`Could not allocate: ${names}`);
+      }
+
+      // Update table rows
+      partitions.forEach((p, i) => {
+        const row = document.getElementById(`part-row-${i}`);
+        if (!row) return;
+        row.querySelector('.col-fileid').textContent = p.fileId ?? '–';
+        row.querySelector('.col-filesize').textContent = p.fileMB != null ? p.fileMB.toFixed(2) : '–';
+        row.querySelector('.col-fileunit').textContent = p.fileMB != null ? 'MB' : '–';
+        row.querySelector('.col-action').innerHTML = p.fileId != null
+          ? `<button class="btn-icon danger" onclick="removeFromPartition(${i})" title="Remove file">
+               <i class="fa-solid fa-trash-can"></i>
+             </button>`
+          : '–';
+      });
+
+      // Store allocation for later removal
+      window._partitions = partitions;
+      window._memMB = memMB;
+
+      updateStatus(partitions, memMB);
+    }
+
+    // ── Remove file from partition ────────────────────────────────────────────
+    function removeFromPartition(idx) {
+      const p = window._partitions[idx];
+      if (!p) return;
+      p.fileId = null;
+      p.fileMB = null;
+
+      const row = document.getElementById(`part-row-${idx}`);
+      row.querySelector('.col-fileid').textContent = '–';
+      row.querySelector('.col-filesize').textContent = '–';
+      row.querySelector('.col-fileunit').textContent = '–';
+      row.querySelector('.col-action').textContent = '–';
+
+      updateStatus(window._partitions, window._memMB);
+    }
+
+    // ── Update status display ─────────────────────────────────────────────────
+    function updateStatus(partitions, memMB) {
+      const usedMB = partitions.reduce((s, p) => s + (p.fileMB || 0), 0);
+      const freeMB = memMB - usedMB;
+      const usedPct = memMB > 0 ? ((usedMB / memMB) * 100).toFixed(1) : 0;
+      const freePct = (100 - parseFloat(usedPct)).toFixed(1);
+
+      const memUnit = document.getElementById('memory_unit').value;
+
+      document.getElementById('used-memory').textContent = `${fromMB(usedMB, memUnit)} ${memUnit} (${usedPct}%)`;
+      document.getElementById('free-memory').textContent = `${fromMB(freeMB, memUnit)} ${memUnit} (${freePct}%)`;
+      document.getElementById('used-bar').style.width = `${usedPct}%`;
+      document.getElementById('free-bar').style.width = `${freePct}%`;
+    }
+  </script>
+
+</body>
+</html>
